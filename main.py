@@ -143,9 +143,9 @@ def find_overlapping_pairs(black_boxes, white_boxes, ratio_dol, ratio_gora):
                         black_mid = get_longest_edge_midpoint(black_box)
                         white_mid = get_shortest_edge_midpoint(white_box)
 
-                        if midpoints_on_same_axis(black_mid, white_mid, black_orientation, tolerance=5):
-                            print(f"Overlap found between black[{i}] and white[{j}], blacklongest_whiteshortest = {blacklongest_whiteshortest:.2f}, blackshortest_whitelongest = {blackshortest_whitelongest:.2f}")
-                            overlaps.append((i, j))
+                        #if midpoints_on_same_axis(black_mid, white_mid, black_orientation, tolerance=5):
+                        print(f"Overlap found between black[{i}] and white[{j}], blacklongest_whiteshortest = {blacklongest_whiteshortest:.2f}, blackshortest_whitelongest = {blackshortest_whitelongest:.2f}")
+                        overlaps.append((i, j))
     return overlaps
 
 def main():
@@ -264,7 +264,7 @@ def main():
     cv2.imwrite('a.png', template_grup)
     cv2.imwrite('b.png', template_blurred)
 
-    obraz_1 = cv2.imread('bodo_2_g13.jpg', cv2.IMREAD_UNCHANGED)
+    obraz_1 = cv2.imread('budapest_2_g13.jpg', cv2.IMREAD_UNCHANGED)
     wys, szer = obraz_1.shape[:2]
 
     stala_rozmycia = 11
@@ -392,8 +392,8 @@ def main():
         x, y, w, h = cv2.boundingRect(contour)
         czarny_box_kevin = ((x, y), (x + w, y + h))
 
-    ratio1, ratio2 = calculate_ratio(czarny_box_kevin, bialy_box_kevin)
-    print(ratio1)
+    ratio1, ratio2 = calculate_ratio(czarny_box_kevin, bialy_box_kevin) # ratio 2 nie działa jeszcze
+    print(ratio1, ratio2)
 
     all_overlaps = find_overlapping_pairs(boxy_czarne, boxy_biale, ratio1 * 0.6, ratio1 * 1.3)
 

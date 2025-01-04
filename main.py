@@ -61,17 +61,72 @@ def calculate_ratio(black_box, white_box):
     bw = bx2 - bx1
     bh = by2 - by1
     black_longest_edge = max(bw, bh)
+    black_shortest_edge = min(bw, bh)
 
     (wx1, wy1), (wx2, wy2) = white_box
     ww = wx2 - wx1
     wh = wy2 - wy1
     white_shortest_edge = min(ww, wh)
+    white_longest_edge = max(ww, wh)
 
-    # Avoid dividing by zero if white_shortest_edge == 0
-    if white_shortest_edge == 0:
-        return None
+    return black_longest_edge / white_shortest_edge, black_shortest_edge / white_longest_edge
 
-    return black_longest_edge / white_shortest_edge
+
+def get_longest_edge_midpoint(box):
+    """
+    Returns the midpoint (x_mid, y_mid) of the box’s longest edge.
+    If the longest edge is horizontal, we return the midpoint of the top edge.
+    If the longest edge is vertical, we return the midpoint of the left edge.
+    """
+    (x1, y1), (x2, y2) = box
+    width = x2 - x1
+    height = y2 - y1
+
+    if width >= height:
+        # Longest edge is horizontal
+        x_mid = (x1 + x2) / 2
+        y_mid = y1  # top edge midpoint
+    else:
+        # Longest edge is vertical
+        x_mid = x1  # left edge midpoint
+        y_mid = (y1 + y2) / 2
+    return x_mid, y_mid
+
+
+def get_shortest_edge_midpoint(box):
+    """
+    Returns the midpoint (x_mid, y_mid) of the box’s shortest edge.
+    If the shortest edge is horizontal, we return the midpoint of the top edge.
+    If the shortest edge is vertical, we return the midpoint of the left edge.
+    """
+    (x1, y1), (x2, y2) = box
+    width = x2 - x1
+    height = y2 - y1
+
+    if width <= height:
+        # Shortest edge is horizontal
+        x_mid = (x1 + x2) / 2
+        y_mid = y1
+    else:
+        # Shortest edge is vertical
+        x_mid = x1
+        y_mid = (y1 + y2) / 2
+    return x_mid, y_mid
+
+def midpoints_on_same_axis(
+    black_mid, white_mid, orientation, tolerance=5
+):
+    """
+    Returns True if the black_mid and white_mid are within `tolerance`
+    along the relevant axis (y for horizontal, x for vertical).
+    """
+    if orientation == "horizontal":
+        # Check if their y-coordinates are close
+        return abs(black_mid[1] - white_mid[1]) <= tolerance
+    else:
+        # orientation == "vertical"
+        # Check if their x-coordinates are close
+        return abs(black_mid[0] - white_mid[0]) <= tolerance
 
 def find_overlapping_pairs(black_boxes, white_boxes, ratio_dol, ratio_gora):
     overlaps = []
@@ -81,11 +136,16 @@ def find_overlapping_pairs(black_boxes, white_boxes, ratio_dol, ratio_gora):
                 black_orientation = get_longest_edge_orientation(black_box)
                 white_orientation = get_shortest_edge_orientation(white_box)
                 if black_orientation == white_orientation:
-                    ratio = calculate_ratio(black_box, white_box)
-                    if ratio is not None:
-                        print(f"Overlap found between black[{i}] and white[{j}], ratio = {ratio:.2f}")
-                    if ratio_dol <= ratio <= ratio_gora:
-                        overlaps.append((i, j))
+                    blacklongest_whiteshortest, blackshortest_whitelongest = calculate_ratio(black_box, white_box)
+
+                    if ratio_dol <= blacklongest_whiteshortest <= ratio_gora:
+
+                        black_mid = get_longest_edge_midpoint(black_box)
+                        white_mid = get_shortest_edge_midpoint(white_box)
+
+                        if midpoints_on_same_axis(black_mid, white_mid, black_orientation, tolerance=5):
+                            print(f"Overlap found between black[{i}] and white[{j}], blacklongest_whiteshortest = {blacklongest_whiteshortest:.2f}, blackshortest_whitelongest = {blackshortest_whitelongest:.2f}")
+                            overlaps.append((i, j))
     return overlaps
 
 def main():
@@ -204,7 +264,7 @@ def main():
     cv2.imwrite('a.png', template_grup)
     cv2.imwrite('b.png', template_blurred)
 
-    obraz_1 = cv2.imread('budapest_2_g13.jpg', cv2.IMREAD_UNCHANGED)
+    obraz_1 = cv2.imread('bodo_2_g13.jpg', cv2.IMREAD_UNCHANGED)
     wys, szer = obraz_1.shape[:2]
 
     stala_rozmycia = 11
@@ -332,10 +392,10 @@ def main():
         x, y, w, h = cv2.boundingRect(contour)
         czarny_box_kevin = ((x, y), (x + w, y + h))
 
-    ratio = calculate_ratio(czarny_box_kevin, bialy_box_kevin)
-    print(ratio)
+    ratio1, ratio2 = calculate_ratio(czarny_box_kevin, bialy_box_kevin)
+    print(ratio1)
 
-    all_overlaps = find_overlapping_pairs(boxy_czarne, boxy_biale, 2, 3)
+    all_overlaps = find_overlapping_pairs(boxy_czarne, boxy_biale, ratio1 * 0.6, ratio1 * 1.3)
 
     obraz_z_odsiewem_boxow = obraz_1.copy()
     for b, w in all_overlaps:

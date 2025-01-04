@@ -1,6 +1,34 @@
 import cv2
 import numpy as np
-import os
+
+def boxes_overlap(boxA, boxB):
+    """
+    boxA, boxB each are ((x1, y1), (x2, y2))
+    where (x1, y1) is top-left and (x2, y2) is bottom-right.
+    """
+    (Ax1, Ay1), (Ax2, Ay2) = boxA
+    (Bx1, By1), (Bx2, By2) = boxB
+
+    # Check if one rectangle is to the left of the other
+    if Ax2 < Bx1 or Bx2 < Ax1:
+        return False
+
+    # Check if one rectangle is above the other
+    if Ay2 < By1 or By2 < Ay1:
+        return False
+
+    return True
+
+def find_overlapping_pairs(black_boxes, white_boxes):
+    overlaps = []
+    for i, black_box in enumerate(black_boxes):
+        for j, white_box in enumerate(white_boxes):
+            if boxes_overlap(black_box, white_box):
+                # Append the actual boxes ...
+                # overlaps.append((black_box, white_box))
+                # ... or append their indices:
+                overlaps.append((i, j))
+    return overlaps
 
 def main():
     # Ścieżka do obrazu z kanałem alfa
@@ -121,7 +149,7 @@ def main():
     obraz_1 = cv2.imread('budapest_2_g13.jpg', cv2.IMREAD_UNCHANGED)
     wys, szer = obraz_1.shape[:2]
 
-    stala_rozmycia = 15
+    stala_rozmycia = 11
     obraz_1_rozmyty = cv2.GaussianBlur(obraz_1, (stala_rozmycia, stala_rozmycia), 0)
 
     maska_1 = obraz_1_rozmyty.copy()
@@ -171,19 +199,33 @@ def main():
     # Rysowanie bounding boxów na obrazie
     output_image = obraz_1.copy()
 
+    boxy_biale =[]
+    boxy_czarne =[]
+
     # Bounding boxy dla białych pikseli
     for contour in contours_biala:
         x, y, w, h = cv2.boundingRect(contour)
-        cv2.rectangle(output_image, (x, y), (x + w, y + h), (255, 0, 0),
-                      2)  # Bounding box w kolorze niebieskim (B, G, R)
+        boxy_biale.append(((x,y),(x + w, y + h)))
 
     # Bounding boxy dla czarnych pikseli
     for contour in contours_czarna:
         x, y, w, h = cv2.boundingRect(contour)
-        cv2.rectangle(output_image, (x, y), (x + w, y + h), (0, 255, 0), 2)  # Bounding box w kolorze zielonym (B, G, R)
+        boxy_czarne.append(((x, y), (x + w, y + h)))
+
+    all_overlaps = find_overlapping_pairs(boxy_czarne, boxy_biale)
+
+    obraz_z_odsiewem_boxow = obraz_1.copy()
+
+    for b, w in all_overlaps:
+        b1, b2 = boxy_czarne[b]
+        w1, w2 = boxy_biale[w]
+        cv2.rectangle(output_image, b1, b2, (0, 255, 0), 1)  # Bounding box w kolorze zielonym (B, G, R)
+        cv2.rectangle(output_image, w1, w2, (255, 0, 0), 1)  # Bounding box w kolorze niebieskim (B, G, R)
+
+
 
     # Zapisanie obrazu z bounding boxami
-    cv2.imwrite('obraz_z_bounding_boxami.png', output_image)
+    cv2.imwrite('obraz_z_bounding_boxami_po_odsiewie.png', output_image)
 
     cv2.imwrite('obraz_1_rozmyty.png', obraz_1_rozmyty)
     cv2.imwrite('maska_bodo.png', maska_1)

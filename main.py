@@ -19,15 +19,73 @@ def boxes_overlap(boxA, boxB):
 
     return True
 
-def find_overlapping_pairs(black_boxes, white_boxes):
+def get_longest_edge_orientation(box):
+    """
+    Returns 'horizontal' if the longest edge of the box is its width,
+    otherwise 'vertical'.
+    box: ((x1, y1), (x2, y2))
+    """
+    (x1, y1), (x2, y2) = box
+    width = x2 - x1
+    height = y2 - y1
+
+    # If width is >= height, the box's longest edge is horizontal.
+    if width >= height:
+        return "horizontal"
+    else:
+        return "vertical"
+
+def get_shortest_edge_orientation(box):
+    """
+    Returns 'horizontal' if the shortest edge of the box is its width,
+    otherwise 'vertical'.
+    box: ((x1, y1), (x2, y2))
+    """
+    (x1, y1), (x2, y2) = box
+    width = x2 - x1
+    height = y2 - y1
+
+    # If width is <= height, the shortest edge is horizontal.
+    if width <= height:
+        return "horizontal"
+    else:
+        return "vertical"
+
+
+def calculate_ratio(black_box, white_box):
+    """
+    Returns the ratio (black_longest_edge / white_shortest_edge).
+    Returns None if the white box's shortest edge is 0.
+    """
+    (bx1, by1), (bx2, by2) = black_box
+    bw = bx2 - bx1
+    bh = by2 - by1
+    black_longest_edge = max(bw, bh)
+
+    (wx1, wy1), (wx2, wy2) = white_box
+    ww = wx2 - wx1
+    wh = wy2 - wy1
+    white_shortest_edge = min(ww, wh)
+
+    # Avoid dividing by zero if white_shortest_edge == 0
+    if white_shortest_edge == 0:
+        return None
+
+    return black_longest_edge / white_shortest_edge
+
+def find_overlapping_pairs(black_boxes, white_boxes, ratio_dol, ratio_gora):
     overlaps = []
     for i, black_box in enumerate(black_boxes):
         for j, white_box in enumerate(white_boxes):
             if boxes_overlap(black_box, white_box):
-                # Append the actual boxes ...
-                # overlaps.append((black_box, white_box))
-                # ... or append their indices:
-                overlaps.append((i, j))
+                black_orientation = get_longest_edge_orientation(black_box)
+                white_orientation = get_shortest_edge_orientation(white_box)
+                if black_orientation == white_orientation:
+                    ratio = calculate_ratio(black_box, white_box)
+                    if ratio is not None:
+                        print(f"Overlap found between black[{i}] and white[{j}], ratio = {ratio:.2f}")
+                    if ratio_dol <= ratio <= ratio_gora:
+                        overlaps.append((i, j))
     return overlaps
 
 def main():
@@ -151,7 +209,6 @@ def main():
 
     stala_rozmycia = 11
     obraz_1_rozmyty = cv2.GaussianBlur(obraz_1, (stala_rozmycia, stala_rozmycia), 0)
-
     maska_1 = obraz_1_rozmyty.copy()
 
     zakres = 28
@@ -212,10 +269,75 @@ def main():
         x, y, w, h = cv2.boundingRect(contour)
         boxy_czarne.append(((x, y), (x + w, y + h)))
 
-    all_overlaps = find_overlapping_pairs(boxy_czarne, boxy_biale)
+    # odsiew nierozmiarowych boxów
+    template_rozmyty = cv2.GaussianBlur(template_blurred, (stala_rozmycia, stala_rozmycia), 0)
+    maska_template = template_rozmyty.copy()
+    wys, szer = template.shape[:2]
+
+    indeksy_pikseli_bialych_template = []
+    indeksy_pikseli_czarnych_template = []
+
+    for i in range(wys):
+        for j in range(szer):
+            pixel = template_rozmyty[i, j, :3]
+            if (wartosc_srednia_largest_group[0] - zakres <= pixel[0] <= wartosc_srednia_largest_group[0] + zakres and
+                    wartosc_srednia_largest_group[1] - zakres <= pixel[1] <= wartosc_srednia_largest_group[
+                        1] + zakres and
+                    wartosc_srednia_largest_group[2] - zakres <= pixel[2] <= wartosc_srednia_largest_group[2] + zakres):
+                maska_template[i, j, 0] = 0
+                maska_template[i, j, 1] = 0
+                maska_template[i, j, 2] = 0
+                indeksy_pikseli_czarnych_template.append([i, j])
+            elif (wartosc_srednia_second_largest_group[0] - zakres <= pixel[0] <= wartosc_srednia_second_largest_group[
+                0] + zakres and
+                  wartosc_srednia_second_largest_group[1] - zakres <= pixel[1] <= wartosc_srednia_second_largest_group[
+                      1] + zakres and
+                  wartosc_srednia_second_largest_group[2] - zakres <= pixel[2] <= wartosc_srednia_second_largest_group[
+                      2] + zakres):
+                maska_template[i, j, 0] = 255
+                maska_template[i, j, 1] = 255
+                maska_template[i, j, 2] = 255
+                indeksy_pikseli_bialych_template.append([i, j])
+            else:
+                maska_template[i, j, 0] = 100
+                maska_template[i, j, 1] = 100
+                maska_template[i, j, 2] = 100
+
+    mask_biala_template = np.zeros((wys, szer), dtype=np.uint8)
+    mask_czarna_template = np.zeros((wys, szer), dtype=np.uint8)
+
+    for (i, j) in indeksy_pikseli_bialych_template:
+        mask_biala_template[i, j] = 255
+
+    for (i, j) in indeksy_pikseli_czarnych_template:
+        mask_czarna_template[i, j] = 255
+
+    # Znajdowanie konturów dla białych pikseli
+    contours_biala_template, _ = cv2.findContours(mask_biala_template, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    # Znajdowanie konturów dla czarnych pikseli
+    contours_czarna_template, _ = cv2.findContours(mask_czarna_template, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+
+    bialy_box_kevin = ()
+    czarny_box_kevin = ()
+
+    # Bounding boxy dla białych pikseli
+    for contour in contours_biala_template:
+        x, y, w, h = cv2.boundingRect(contour)
+        bialy_box_kevin = ((x, y), (x + w, y + h))
+
+    # Bounding boxy dla czarnych pikseli
+
+    for contour in contours_czarna_template:
+        x, y, w, h = cv2.boundingRect(contour)
+        czarny_box_kevin = ((x, y), (x + w, y + h))
+
+    ratio = calculate_ratio(czarny_box_kevin, bialy_box_kevin)
+    print(ratio)
+
+    all_overlaps = find_overlapping_pairs(boxy_czarne, boxy_biale, 2, 3)
 
     obraz_z_odsiewem_boxow = obraz_1.copy()
-
     for b, w in all_overlaps:
         b1, b2 = boxy_czarne[b]
         w1, w2 = boxy_biale[w]
@@ -223,10 +345,8 @@ def main():
         cv2.rectangle(output_image, w1, w2, (255, 0, 0), 1)  # Bounding box w kolorze niebieskim (B, G, R)
 
 
-
     # Zapisanie obrazu z bounding boxami
-    cv2.imwrite('obraz_z_bounding_boxami_po_odsiewie.png', output_image)
-
+    cv2.imwrite('obraz_z_bounding_boxami_po_odsiewie_2.png', output_image)
     cv2.imwrite('obraz_1_rozmyty.png', obraz_1_rozmyty)
     cv2.imwrite('maska_bodo.png', maska_1)
 

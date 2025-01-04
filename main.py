@@ -1,0 +1,192 @@
+import cv2
+import numpy as np
+import os
+
+def main():
+    # Ścieżka do obrazu z kanałem alfa
+    template_path = 'sam_kevin.png'
+
+    # Wczytaj szablon z kanałem alfa
+    template = cv2.imread(template_path, cv2.IMREAD_UNCHANGED)  # Użyj cv2.IMREAD_UNCHANGED, aby wczytać kanał alfa
+    if template is None:
+        print("Błąd: Nie udało się wczytać szablonu.")
+        exit()
+
+    # Sprawdź, czy obraz ma kanał alfa
+    if template.shape[2] != 4:
+        print("Szablon nie posiada kanału alfa.")
+        return -1
+
+    wys, szer = template.shape[:2]
+
+    # Rozmyj szablon
+    stala_rozmycia = 41
+    template_blurred = cv2.GaussianBlur(template, (stala_rozmycia, stala_rozmycia), 0)
+
+    # Zliczanie pikseli nieprzezroczystych
+    stala_odsiewu_pikseli_zbyt_przezroczystych = 150
+
+    # Inicjalizacja
+    warunki_grup = []
+    grupy = {}
+
+    # Zakładam, że template_blurred jest wczytanym obrazem z kanałem alfa
+    for i in range(wys):
+        for j in range(szer):
+            if template_blurred[i, j, 3] < stala_odsiewu_pikseli_zbyt_przezroczystych:
+                template_blurred[i, j, 3] = 0
+            else:
+                if not warunki_grup:  # Jeśli warunki_grup jest puste
+                    warunki_grup.append([int(template_blurred[i, j, 0]), int(template_blurred[i, j, 1]), int(template_blurred[i, j, 2])])
+                    grupy[0] = [(i, j)]
+                else:
+                    # Dodawanie nowej wartości do istniejącej grupy
+                    matching_group = None
+                    tolerance = 25
+                    for idx, warunek in enumerate(warunki_grup):
+                        if all(abs(int(template_blurred[i, j, k]) - warunek[k]) <= tolerance for k in range(3)):
+                            matching_group = idx
+                            break
+
+                    if matching_group is not None:
+                        grupy[matching_group].append((i, j))
+                    else:
+                        # Tworzenie nowej grupy, jeśli nie znaleziono pasującej
+                        new_index = len(warunki_grup)
+                        warunki_grup.append([int(template_blurred[i, j, 0]), int(template_blurred[i, j, 1]), int(template_blurred[i, j, 2])])
+                        grupy[new_index] = [(i, j)]
+
+    # Obliczanie średnich wartości dla każdej grupy
+    srednie_wartosci = {}
+    for group, pixels in grupy.items():
+        sum_color = np.array([0, 0, 0])
+        for (i, j) in pixels:
+            sum_color += template_blurred[i, j, :3]
+        srednie_wartosci[group] = (sum_color // len(pixels)).astype(int)
+
+    # Ponowna klasyfikacja pikseli na podstawie wartości średnich
+    grupy = {i: [] for i in range(len(warunki_grup))}
+    for i in range(wys):
+        for j in range(szer):
+            if template_blurred[i, j, 3] >= stala_odsiewu_pikseli_zbyt_przezroczystych:
+                min_dist = float('inf')
+                closest_group = None
+                for group, avg_color in srednie_wartosci.items():
+                    dist = np.linalg.norm(template_blurred[i, j, :3] - avg_color)
+                    if dist < min_dist:
+                        min_dist = dist
+                        closest_group = group
+                grupy[closest_group].append((i, j))
+
+    # Skopiowanie rozmytego obrazu do template_grup
+    template_grup = template_blurred.copy()
+
+    # Przypisywanie koloru do pikseli w każdej grupie
+    for group, pixels in grupy.items():
+        new_color = (group * 10, group * 10, group * 10)
+        for (i, j) in pixels:
+            template_grup[i, j, 0] = new_color[0]
+            template_grup[i, j, 1] = new_color[1]
+            template_grup[i, j, 2] = new_color[2]
+
+    # Znajdowanie największej i drugiej największej grupy
+    grupy_sorted = sorted(grupy.items(), key=lambda item: len(item[1]), reverse=True)
+    largest_group = grupy_sorted[0][0]
+    second_largest_group = grupy_sorted[1][0]
+
+    wartosc_srednia_largest_group = srednie_wartosci[largest_group]
+    wartosc_srednia_second_largest_group = srednie_wartosci[second_largest_group]
+
+    print(wartosc_srednia_largest_group)
+    print(wartosc_srednia_second_largest_group)
+
+    # Przypisywanie koloru do pikseli w największej grupie na zielono (0, 255, 0)
+    green_color = (0, 255, 0)
+    for (i, j) in grupy[largest_group]:
+        template_grup[i, j, 0] = green_color[0]
+        template_grup[i, j, 1] = green_color[1]
+        template_grup[i, j, 2] = green_color[2]
+
+    # Przypisywanie koloru do pikseli w drugiej największej grupie na czerwono (0, 0, 255)
+    red_color = (0, 0, 255)
+    for (i, j) in grupy[second_largest_group]:
+        template_grup[i, j, 0] = red_color[0]
+        template_grup[i, j, 1] = red_color[1]
+        template_grup[i, j, 2] = red_color[2]
+
+    # Zapisanie wynikowego szablonu
+    cv2.imwrite('a.png', template_grup)
+    cv2.imwrite('b.png', template_blurred)
+
+    obraz_1 = cv2.imread('budapest_2_g13.jpg', cv2.IMREAD_UNCHANGED)
+    wys, szer = obraz_1.shape[:2]
+
+    stala_rozmycia = 15
+    obraz_1_rozmyty = cv2.GaussianBlur(obraz_1, (stala_rozmycia, stala_rozmycia), 0)
+
+    maska_1 = obraz_1_rozmyty.copy()
+
+    zakres = 28
+
+    indeksy_pikseli_bialych = []
+    indeksy_pikseli_czarnych = []
+
+    for i in range(wys):
+        for j in range(szer):
+            pixel = obraz_1_rozmyty[i, j, :3]
+            if( wartosc_srednia_largest_group[0] - zakres <= pixel[0] <= wartosc_srednia_largest_group[0] + zakres and
+            wartosc_srednia_largest_group[1] - zakres <= pixel[1] <= wartosc_srednia_largest_group[1] + zakres and
+            wartosc_srednia_largest_group[2] - zakres <= pixel[2] <= wartosc_srednia_largest_group[2] + zakres):
+                maska_1[i, j, 0] = 0
+                maska_1[i, j, 1] = 0
+                maska_1[i, j, 2] = 0
+                indeksy_pikseli_czarnych.append([i,j])
+            elif( wartosc_srednia_second_largest_group[0] - zakres <= pixel[0] <= wartosc_srednia_second_largest_group[0] + zakres and
+            wartosc_srednia_second_largest_group[1] - zakres <= pixel[1] <= wartosc_srednia_second_largest_group[1] + zakres and
+            wartosc_srednia_second_largest_group[2] - zakres <= pixel[2] <= wartosc_srednia_second_largest_group[2] + zakres):
+                maska_1[i, j, 0] = 255
+                maska_1[i, j, 1] = 255
+                maska_1[i, j, 2] = 255
+                indeksy_pikseli_bialych.append([i,j])
+            else:
+                maska_1[i, j, 0] = 100
+                maska_1[i, j, 1] = 100
+                maska_1[i, j, 2] = 100
+
+    # Tworzenie maski dla białych i czarnych pikseli
+    mask_biala = np.zeros((wys, szer), dtype=np.uint8)
+    mask_czarna = np.zeros((wys, szer), dtype=np.uint8)
+
+    for (i, j) in indeksy_pikseli_bialych:
+        mask_biala[i, j] = 255
+
+    for (i, j) in indeksy_pikseli_czarnych:
+        mask_czarna[i, j] = 255
+
+    # Znajdowanie konturów dla białych pikseli
+    contours_biala, _ = cv2.findContours(mask_biala, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    # Znajdowanie konturów dla czarnych pikseli
+    contours_czarna, _ = cv2.findContours(mask_czarna, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+    # Rysowanie bounding boxów na obrazie
+    output_image = obraz_1.copy()
+
+    # Bounding boxy dla białych pikseli
+    for contour in contours_biala:
+        x, y, w, h = cv2.boundingRect(contour)
+        cv2.rectangle(output_image, (x, y), (x + w, y + h), (255, 0, 0),
+                      2)  # Bounding box w kolorze niebieskim (B, G, R)
+
+    # Bounding boxy dla czarnych pikseli
+    for contour in contours_czarna:
+        x, y, w, h = cv2.boundingRect(contour)
+        cv2.rectangle(output_image, (x, y), (x + w, y + h), (0, 255, 0), 2)  # Bounding box w kolorze zielonym (B, G, R)
+
+    # Zapisanie obrazu z bounding boxami
+    cv2.imwrite('obraz_z_bounding_boxami.png', output_image)
+
+    cv2.imwrite('obraz_1_rozmyty.png', obraz_1_rozmyty)
+    cv2.imwrite('maska_bodo.png', maska_1)
+
+if __name__ == "__main__":
+    main()

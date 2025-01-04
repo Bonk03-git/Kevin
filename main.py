@@ -264,14 +264,14 @@ def main():
     cv2.imwrite('a.png', template_grup)
     cv2.imwrite('b.png', template_blurred)
 
-    obraz_1 = cv2.imread('budapest_2_g13.jpg', cv2.IMREAD_UNCHANGED)
+    obraz_1 = cv2.imread('ushuaia_g13.jpg', cv2.IMREAD_UNCHANGED)
     wys, szer = obraz_1.shape[:2]
 
     stala_rozmycia = 11
     obraz_1_rozmyty = cv2.GaussianBlur(obraz_1, (stala_rozmycia, stala_rozmycia), 0)
     maska_1 = obraz_1_rozmyty.copy()
 
-    zakres = 28
+    zakres = 27
 
     indeksy_pikseli_bialych = []
     indeksy_pikseli_czarnych = []
@@ -401,13 +401,12 @@ def main():
     for b, w in all_overlaps:
         b1, b2 = boxy_czarne[b]
         w1, w2 = boxy_biale[w]
-        cv2.rectangle(output_image, b1, b2, (0, 255, 0), 1)  # Bounding box w kolorze zielonym (B, G, R)
-        cv2.rectangle(output_image, w1, w2, (255, 0, 0), 1)  # Bounding box w kolorze niebieskim (B, G, R)
+        cv2.rectangle(output_image, b1, b2, (0, 255, 0), 3)  # Bounding box w kolorze zielonym (B, G, R)
+        cv2.rectangle(output_image, w1, w2, (255, 0, 0), 3)  # Bounding box w kolorze niebieskim (B, G, R)
 
 
     # Zapisanie obrazu z bounding boxami
     cv2.imwrite('obraz_z_bounding_boxami_po_odsiewie_2.png', output_image)
-    cv2.imwrite('obraz_1_rozmyty.png', obraz_1_rozmyty)
     cv2.imwrite('maska_bodo.png', maska_1)
 
 if __name__ == "__main__":

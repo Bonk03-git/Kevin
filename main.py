@@ -3,35 +3,25 @@ import numpy as np
 import glob
 import os
 
-def boxes_overlap(boxA, boxB):
-    """
-    boxA, boxB each are ((x1, y1), (x2, y2))
-    where (x1, y1) is top-left and (x2, y2) is bottom-right.
-    """
-    (Ax1, Ay1), (Ax2, Ay2) = boxA
-    (Bx1, By1), (Bx2, By2) = boxB
+def boxes_overlap(box_a, box_b):
 
-    # Check if one rectangle is to the left of the other
-    if Ax2 < Bx1 or Bx2 < Ax1:
+    (ax1, ay1), (ax2, ay2) = box_a
+    (bx1, by1), (bx2, by2) = box_b
+
+    if ax2 < bx1 or bx2 < ax1:
         return False
 
-    # Check if one rectangle is above the other
-    if Ay2 < By1 or By2 < Ay1:
+    if ay2 < by1 or by2 < ay1:
         return False
 
     return True
 
 def get_box_orientation(box):
-    """
-    Returns 'horizontal' if the longest edge of the box is its width,
-    otherwise 'vertical'.
-    box: ((x1, y1), (x2, y2))
-    """
+
     (x1, y1), (x2, y2) = box
     width = x2 - x1
     height = y2 - y1
 
-    # If width is >= height, the box's longest edge is horizontal.
     if width >= height:
         return "horizontal"
     else:
@@ -39,10 +29,7 @@ def get_box_orientation(box):
 
 
 def calculate_ratio(black_box, white_box):
-    """
-    Returns the ratio (black_longest_edge / white_shortest_edge).
-    Returns None if the white box's shortest edge is 0.
-    """
+
     (bx1, by1), (bx2, by2) = black_box
     bw = bx2 - bx1
     bh = by2 - by1
@@ -66,11 +53,36 @@ def czy_odleglosci_miedzy_srodkami_boxow_zachowane(black_box, white_box, black_b
     b_srodek_h = by1 + bh/2
 
     (wx1, wy1), (wx2, wy2) = white_box
-    ww = wx2 - wx1
-    wh = wy2 - wy1
 
-    if (black_box_orientation == "horizontal" and wx1 < b_srodek_w < wx2) or (black_box_orientation == "vertical" and  wy1 < b_srodek_h < wy2):
-        return True
+    odl_srodka_black_do_gory_white = abs(wy1 - (by1 + bh/2))
+    odl_srodka_black_do_dolu_white = abs(wy2 - (by1 + bh/2))
+    odl_srodka_black_do_prawa_white = abs(wx2 - (bx1 + bw/2))
+    odl_srodka_black_do_lewa_white = abs(wx1 - (bx1 + bw/2))
+
+    if black_box_orientation == "horizontal" and wx1 < b_srodek_w < wx2:
+        if odl_srodka_black_do_gory_white > odl_srodka_black_do_dolu_white:
+            if odl_srodka_black_do_dolu_white < bh / 4:
+                return False
+            else:
+                return True
+        else:
+            if odl_srodka_black_do_gory_white < bh / 4:
+                return False
+            else:
+                return True
+
+    if black_box_orientation == "vertical" and wy1 < b_srodek_h < wy2:
+        if odl_srodka_black_do_lewa_white > odl_srodka_black_do_prawa_white:
+            if odl_srodka_black_do_prawa_white < bw / 4:
+                return False
+            else:
+                return True
+        else:
+            if odl_srodka_black_do_lewa_white < bw / 4:
+                return False
+            else:
+                return True
+
     else:
         return False
 
@@ -78,11 +90,7 @@ def czy_odleglosci_miedzy_srodkami_boxow_zachowane(black_box, white_box, black_b
 
 
 def get_longest_edge_midpoint(box):
-    """
-    Returns the midpoint (x_mid, y_mid) of the box’s longest edge.
-    If the longest edge is horizontal, we return the midpoint of the top edge.
-    If the longest edge is vertical, we return the midpoint of the left edge.
-    """
+
     (x1, y1), (x2, y2) = box
     width = x2 - x1
     height = y2 - y1
@@ -99,38 +107,20 @@ def get_longest_edge_midpoint(box):
 
 
 def get_shortest_edge_midpoint(box):
-    """
-    Returns the midpoint (x_mid, y_mid) of the box’s shortest edge.
-    If the shortest edge is horizontal, we return the midpoint of the top edge.
-    If the shortest edge is vertical, we return the midpoint of the left edge.
-    """
+
     (x1, y1), (x2, y2) = box
     width = x2 - x1
     height = y2 - y1
 
     if width <= height:
-        # Shortest edge is horizontal
+
         x_mid = (x1 + x2) / 2
         y_mid = y1
     else:
-        # Shortest edge is vertical
+
         x_mid = x1
         y_mid = (y1 + y2) / 2
     return x_mid, y_mid
-
-def midpoints_on_same_axis(
-    black_mid, white_mid, orientation, tolerance=5
-):
-    """
-    Returns True if the black_mid and white_mid are within `tolerance`
-    along the relevant axis (y for horizontal, x for vertical).
-    """
-    if orientation == "horizontal":
-
-        return abs(black_mid[1] - white_mid[1]) <= tolerance
-    else:
-        # orientation == "vertical"
-        return abs(black_mid[0] - white_mid[0]) <= tolerance
 
 def find_overlapping_pairs(black_boxes, white_boxes, ratio1, ratio2):
     overlaps = []
@@ -149,22 +139,19 @@ def find_overlapping_pairs(black_boxes, white_boxes, ratio1, ratio2):
 
                     if ratio1_dol <= blacklongest_whiteshortest <= ratio1_gora and ratio2_dol <= blackshortest_whitelongest <= ratio2_gora and czy_odleglosci_miedzy_srodkami_boxow_zachowane(black_box, white_box, black_orientation):
 
-                        #if midpoints_on_same_axis(black_mid, white_mid, black_orientation, tolerance=5):
                         print(f"Overlap found between black[{i}] and white[{j}], blacklongest_whiteshortest = {blacklongest_whiteshortest:.2f}, blackshortest_whitelongest = {blackshortest_whitelongest:.2f}")
                         overlaps.append((i, j))
     return overlaps
 
 def main():
-    # Ścieżka do obrazu z kanałem alfa
+
     template_path = 'sam_kevin.png'
 
-    # Wczytaj szablon z kanałem alfa
-    template = cv2.imread(template_path, cv2.IMREAD_UNCHANGED)  # Użyj cv2.IMREAD_UNCHANGED, aby wczytać kanał alfa
+    template = cv2.imread(template_path, cv2.IMREAD_UNCHANGED)
     if template is None:
         print("Błąd: Nie udało się wczytać szablonu.")
         exit()
 
-    # Sprawdź, czy obraz ma kanał alfa
     if template.shape[2] != 4:
         print("Szablon nie posiada kanału alfa.")
         return -1
@@ -228,7 +215,7 @@ def main():
 
     # Przypisywanie koloru do pikseli w każdej grupie
     for group, pixels in grupy.items():
-        new_color = (group * 10, group * 10, group * 10)
+        new_color = (group, group, group)
         for (i, j) in pixels:
             template_grup[i, j, 0] = new_color[0]
             template_grup[i, j, 1] = new_color[1]

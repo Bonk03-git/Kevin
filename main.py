@@ -1,5 +1,7 @@
 import cv2
 import numpy as np
+import glob
+import os
 
 def boxes_overlap(boxA, boxB):
     """
@@ -241,168 +243,173 @@ def main():
     wartosc_srednia_largest_group = srednie_wartosci[largest_group]
     wartosc_srednia_second_largest_group = srednie_wartosci[second_largest_group]
 
-    obraz_1 = cv2.imread('budapest_2_g13.jpg', cv2.IMREAD_UNCHANGED)
-    wys, szer = obraz_1.shape[:2]
+    jpg_obrazy = glob.glob(os.path.join('.', '*.jpg'))
 
-    stala_rozmycia = 11
-    obraz_1_rozmyty = cv2.GaussianBlur(obraz_1, (stala_rozmycia, stala_rozmycia), 0)
-    maska_1 = obraz_1_rozmyty.copy()
+    numer = 1
+    ratio1, ratio2 = 0,0
 
-    zakres = 27
+    for obraz in jpg_obrazy:
 
-    indeksy_pikseli_bialych = []
-    indeksy_pikseli_czarnych = []
+        obraz_1 = cv2.imread(obraz, cv2.IMREAD_UNCHANGED)
+        wys, szer = obraz_1.shape[:2]
 
-    for i in range(wys):
-        for j in range(szer):
-            pixel = obraz_1_rozmyty[i, j, :3]
-            if( wartosc_srednia_largest_group[0] - zakres <= pixel[0] <= wartosc_srednia_largest_group[0] + zakres and
-            wartosc_srednia_largest_group[1] - zakres <= pixel[1] <= wartosc_srednia_largest_group[1] + zakres and
-            wartosc_srednia_largest_group[2] - zakres <= pixel[2] <= wartosc_srednia_largest_group[2] + zakres):
-                maska_1[i, j, 0] = 0
-                maska_1[i, j, 1] = 0
-                maska_1[i, j, 2] = 0
-                indeksy_pikseli_czarnych.append([i,j])
-            elif( wartosc_srednia_second_largest_group[0] - zakres <= pixel[0] <= wartosc_srednia_second_largest_group[0] + zakres and
-            wartosc_srednia_second_largest_group[1] - zakres <= pixel[1] <= wartosc_srednia_second_largest_group[1] + zakres and
-            wartosc_srednia_second_largest_group[2] - zakres <= pixel[2] <= wartosc_srednia_second_largest_group[2] + zakres):
-                maska_1[i, j, 0] = 255
-                maska_1[i, j, 1] = 255
-                maska_1[i, j, 2] = 255
-                indeksy_pikseli_bialych.append([i,j])
+        stala_rozmycia = 11
+        obraz_1_rozmyty = cv2.GaussianBlur(obraz_1, (stala_rozmycia, stala_rozmycia), 0)
+        maska_1 = obraz_1_rozmyty.copy()
+
+        zakres = 27
+
+        indeksy_pikseli_bialych = []
+        indeksy_pikseli_czarnych = []
+
+        for i in range(wys):
+            for j in range(szer):
+                pixel = obraz_1_rozmyty[i, j, :3]
+                if( wartosc_srednia_largest_group[0] - zakres <= pixel[0] <= wartosc_srednia_largest_group[0] + zakres and
+                wartosc_srednia_largest_group[1] - zakres <= pixel[1] <= wartosc_srednia_largest_group[1] + zakres and
+                wartosc_srednia_largest_group[2] - zakres <= pixel[2] <= wartosc_srednia_largest_group[2] + zakres):
+                    maska_1[i, j, 0] = 0
+                    maska_1[i, j, 1] = 0
+                    maska_1[i, j, 2] = 0
+                    indeksy_pikseli_czarnych.append([i,j])
+                elif( wartosc_srednia_second_largest_group[0] - zakres <= pixel[0] <= wartosc_srednia_second_largest_group[0] + zakres and
+                wartosc_srednia_second_largest_group[1] - zakres <= pixel[1] <= wartosc_srednia_second_largest_group[1] + zakres and
+                wartosc_srednia_second_largest_group[2] - zakres <= pixel[2] <= wartosc_srednia_second_largest_group[2] + zakres):
+                    maska_1[i, j, 0] = 255
+                    maska_1[i, j, 1] = 255
+                    maska_1[i, j, 2] = 255
+                    indeksy_pikseli_bialych.append([i,j])
+                else:
+                    maska_1[i, j, 0] = 100
+                    maska_1[i, j, 1] = 100
+                    maska_1[i, j, 2] = 100
+
+
+        mask_biala = np.zeros((wys, szer), dtype=np.uint8)
+        mask_czarna = np.zeros((wys, szer), dtype=np.uint8)
+
+        for (i, j) in indeksy_pikseli_bialych:
+            mask_biala[i, j] = 255
+
+        for (i, j) in indeksy_pikseli_czarnych:
+            mask_czarna[i, j] = 255
+
+        # Znajdowanie konturów dla białych pikseli
+        contours_biala, _ = cv2.findContours(mask_biala, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+        # Znajdowanie konturów dla czarnych pikseli
+        contours_czarna, _ = cv2.findContours(mask_czarna, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+        # Rysowanie bounding boxów na obrazie
+        output_image = obraz_1.copy()
+
+        boxy_biale =[]
+        boxy_czarne =[]
+
+        # Bounding boxy dla białych pikseli
+        for contour in contours_biala:
+            x, y, w, h = cv2.boundingRect(contour)
+            boxy_biale.append(((x,y),(x + w, y + h)))
+
+        # Bounding boxy dla czarnych pikseli
+        for contour in contours_czarna:
+            x, y, w, h = cv2.boundingRect(contour)
+            boxy_czarne.append(((x, y), (x + w, y + h)))
+        if numer == 1:
+            template_rozmyty = cv2.GaussianBlur(template_blurred, (stala_rozmycia, stala_rozmycia), 0)
+            maska_template = template_rozmyty.copy()
+            wys, szer = template.shape[:2]
+
+            indeksy_pikseli_bialych_template = []
+            indeksy_pikseli_czarnych_template = []
+
+            for i in range(wys):
+                for j in range(szer):
+                    pixel = template_rozmyty[i, j, :3]
+                    if (wartosc_srednia_largest_group[0] - zakres <= pixel[0] <= wartosc_srednia_largest_group[0] + zakres and
+                            wartosc_srednia_largest_group[1] - zakres <= pixel[1] <= wartosc_srednia_largest_group[
+                                1] + zakres and
+                            wartosc_srednia_largest_group[2] - zakres <= pixel[2] <= wartosc_srednia_largest_group[2] + zakres):
+                        maska_template[i, j, 0] = 0
+                        maska_template[i, j, 1] = 0
+                        maska_template[i, j, 2] = 0
+                        indeksy_pikseli_czarnych_template.append([i, j])
+                    elif (wartosc_srednia_second_largest_group[0] - zakres <= pixel[0] <= wartosc_srednia_second_largest_group[
+                        0] + zakres and
+                          wartosc_srednia_second_largest_group[1] - zakres <= pixel[1] <= wartosc_srednia_second_largest_group[
+                              1] + zakres and
+                          wartosc_srednia_second_largest_group[2] - zakres <= pixel[2] <= wartosc_srednia_second_largest_group[
+                              2] + zakres):
+                        maska_template[i, j, 0] = 255
+                        maska_template[i, j, 1] = 255
+                        maska_template[i, j, 2] = 255
+                        indeksy_pikseli_bialych_template.append([i, j])
+                    else:
+                        maska_template[i, j, 0] = 100
+                        maska_template[i, j, 1] = 100
+                        maska_template[i, j, 2] = 100
+
+            mask_biala_template = np.zeros((wys, szer), dtype=np.uint8)
+            mask_czarna_template = np.zeros((wys, szer), dtype=np.uint8)
+
+            for (i, j) in indeksy_pikseli_bialych_template:
+                mask_biala_template[i, j] = 255
+
+            for (i, j) in indeksy_pikseli_czarnych_template:
+                mask_czarna_template[i, j] = 255
+
+            # Znajdowanie konturów dla białych pikseli
+            contours_biala_template, _ = cv2.findContours(mask_biala_template, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            # Znajdowanie konturów dla czarnych pikseli
+            contours_czarna_template, _ = cv2.findContours(mask_czarna_template, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+
+            bialy_box_kevin = ()
+            czarny_box_kevin = ()
+
+            # Bounding boxy dla białych pikseli
+            for contour in contours_biala_template:
+                x, y, w, h = cv2.boundingRect(contour)
+                bialy_box_kevin = ((x, y), (x + w, y + h))
+
+            # Bounding boxy dla czarnych pikseli
+
+            for contour in contours_czarna_template:
+                x, y, w, h = cv2.boundingRect(contour)
+                czarny_box_kevin = ((x, y), (x + w, y + h))
+
+            ratio1, ratio2 = calculate_ratio(czarny_box_kevin, bialy_box_kevin)
+
+        all_overlaps = find_overlapping_pairs(boxy_czarne, boxy_biale, ratio1, ratio2)
+
+        for b, w in all_overlaps:
+            b1, b2 = boxy_czarne[b]
+            w1, w2 = boxy_biale[w]
+            rog_obramowania_1_x, rog_obramowania_1_y, rog_obramowania_2_x, rog_obramowania_2_y, stala_obwodu = 0,0,0,0,5
+            if b1[0] < w1[0]:
+                rog_obramowania_1_x = b1[0] - stala_obwodu
             else:
-                maska_1[i, j, 0] = 100
-                maska_1[i, j, 1] = 100
-                maska_1[i, j, 2] = 100
-
-
-    mask_biala = np.zeros((wys, szer), dtype=np.uint8)
-    mask_czarna = np.zeros((wys, szer), dtype=np.uint8)
-
-    for (i, j) in indeksy_pikseli_bialych:
-        mask_biala[i, j] = 255
-
-    for (i, j) in indeksy_pikseli_czarnych:
-        mask_czarna[i, j] = 255
-
-    # Znajdowanie konturów dla białych pikseli
-    contours_biala, _ = cv2.findContours(mask_biala, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-
-    # Znajdowanie konturów dla czarnych pikseli
-    contours_czarna, _ = cv2.findContours(mask_czarna, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-
-    # Rysowanie bounding boxów na obrazie
-    output_image = obraz_1.copy()
-
-    boxy_biale =[]
-    boxy_czarne =[]
-
-    # Bounding boxy dla białych pikseli
-    for contour in contours_biala:
-        x, y, w, h = cv2.boundingRect(contour)
-        boxy_biale.append(((x,y),(x + w, y + h)))
-
-    # Bounding boxy dla czarnych pikseli
-    for contour in contours_czarna:
-        x, y, w, h = cv2.boundingRect(contour)
-        boxy_czarne.append(((x, y), (x + w, y + h)))
-
-    template_rozmyty = cv2.GaussianBlur(template_blurred, (stala_rozmycia, stala_rozmycia), 0)
-    maska_template = template_rozmyty.copy()
-    wys, szer = template.shape[:2]
-
-    indeksy_pikseli_bialych_template = []
-    indeksy_pikseli_czarnych_template = []
-
-    for i in range(wys):
-        for j in range(szer):
-            pixel = template_rozmyty[i, j, :3]
-            if (wartosc_srednia_largest_group[0] - zakres <= pixel[0] <= wartosc_srednia_largest_group[0] + zakres and
-                    wartosc_srednia_largest_group[1] - zakres <= pixel[1] <= wartosc_srednia_largest_group[
-                        1] + zakres and
-                    wartosc_srednia_largest_group[2] - zakres <= pixel[2] <= wartosc_srednia_largest_group[2] + zakres):
-                maska_template[i, j, 0] = 0
-                maska_template[i, j, 1] = 0
-                maska_template[i, j, 2] = 0
-                indeksy_pikseli_czarnych_template.append([i, j])
-            elif (wartosc_srednia_second_largest_group[0] - zakres <= pixel[0] <= wartosc_srednia_second_largest_group[
-                0] + zakres and
-                  wartosc_srednia_second_largest_group[1] - zakres <= pixel[1] <= wartosc_srednia_second_largest_group[
-                      1] + zakres and
-                  wartosc_srednia_second_largest_group[2] - zakres <= pixel[2] <= wartosc_srednia_second_largest_group[
-                      2] + zakres):
-                maska_template[i, j, 0] = 255
-                maska_template[i, j, 1] = 255
-                maska_template[i, j, 2] = 255
-                indeksy_pikseli_bialych_template.append([i, j])
+                rog_obramowania_1_x = w1[0] - stala_obwodu
+            if b1[1] < w1[1]:
+                rog_obramowania_1_y = b1[1] - stala_obwodu
             else:
-                maska_template[i, j, 0] = 100
-                maska_template[i, j, 1] = 100
-                maska_template[i, j, 2] = 100
+                rog_obramowania_1_y = w1[1] - stala_obwodu
+            if b2[0] < w2[0]:
+                rog_obramowania_2_x = w2[0] + stala_obwodu
+            else:
+                rog_obramowania_2_x = b2[0] + stala_obwodu
+            if b2[1] < w2[1]:
+                rog_obramowania_2_y = w2[1] + stala_obwodu
+            else:
+                rog_obramowania_2_y = b2[1] + stala_obwodu
 
-    mask_biala_template = np.zeros((wys, szer), dtype=np.uint8)
-    mask_czarna_template = np.zeros((wys, szer), dtype=np.uint8)
+            cv2.rectangle(output_image, b1, b2, (0, 255, 0), 1)  # Bounding box w kolorze zielonym (B, G, R)
+            cv2.rectangle(output_image, w1, w2, (255, 0, 0), 1)  # Bounding box w kolorze niebieskim (B, G, R)
+            cv2.rectangle(output_image, (rog_obramowania_1_x, rog_obramowania_1_y),(rog_obramowania_2_x, rog_obramowania_2_y), (0, 0, 255), 5)
 
-    for (i, j) in indeksy_pikseli_bialych_template:
-        mask_biala_template[i, j] = 255
-
-    for (i, j) in indeksy_pikseli_czarnych_template:
-        mask_czarna_template[i, j] = 255
-
-    # Znajdowanie konturów dla białych pikseli
-    contours_biala_template, _ = cv2.findContours(mask_biala_template, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    # Znajdowanie konturów dla czarnych pikseli
-    contours_czarna_template, _ = cv2.findContours(mask_czarna_template, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-
-
-    bialy_box_kevin = ()
-    czarny_box_kevin = ()
-
-    # Bounding boxy dla białych pikseli
-    for contour in contours_biala_template:
-        x, y, w, h = cv2.boundingRect(contour)
-        bialy_box_kevin = ((x, y), (x + w, y + h))
-
-    # Bounding boxy dla czarnych pikseli
-
-    for contour in contours_czarna_template:
-        x, y, w, h = cv2.boundingRect(contour)
-        czarny_box_kevin = ((x, y), (x + w, y + h))
-
-    ratio1, ratio2 = calculate_ratio(czarny_box_kevin, bialy_box_kevin)
-    print(ratio1, ratio2)
-
-    all_overlaps = find_overlapping_pairs(boxy_czarne, boxy_biale, ratio1, ratio2)
-
-    for b, w in all_overlaps:
-        b1, b2 = boxy_czarne[b]
-        w1, w2 = boxy_biale[w]
-        rog_obramowania_1_x, rog_obramowania_1_y, rog_obramowania_2_x, rog_obramowania_2_y, stala_obwodu = 0,0,0,0,5
-        if b1[0] < w1[0]:
-            rog_obramowania_1_x = b1[0] - stala_obwodu
-        else:
-            rog_obramowania_1_x = w1[0] - stala_obwodu
-        if b1[1] < w1[1]:
-            rog_obramowania_1_y = b1[1] - stala_obwodu
-        else:
-            rog_obramowania_1_y = w1[1] - stala_obwodu
-        if b2[0] < w2[0]:
-            rog_obramowania_2_x = w2[0] + stala_obwodu
-        else:
-            rog_obramowania_2_x = b2[0] + stala_obwodu
-        if b2[1] < w2[1]:
-            rog_obramowania_2_y = w2[1] + stala_obwodu
-        else:
-            rog_obramowania_2_y = b2[1] + stala_obwodu
-
-        cv2.rectangle(output_image, b1, b2, (0, 255, 0), 1)  # Bounding box w kolorze zielonym (B, G, R)
-        cv2.rectangle(output_image, w1, w2, (255, 0, 0), 1)  # Bounding box w kolorze niebieskim (B, G, R)
-        cv2.rectangle(output_image, (rog_obramowania_1_x, rog_obramowania_1_y),(rog_obramowania_2_x, rog_obramowania_2_y), (0, 0, 255), 3)
-
-
-    # Zapisanie obrazu z bounding boxami
-    cv2.imwrite('obraz_z_bounding_boxami_po_odsiewie.png', output_image)
-    cv2.imwrite('maska.png', maska_1)
+        # Zapisanie obrazu z bounding boxami
+        cv2.imwrite('obraz_' + str(numer) + '.png', output_image)
+        numer += 1
 
 if __name__ == "__main__":
     main()

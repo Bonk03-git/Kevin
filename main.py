@@ -3,7 +3,7 @@ import numpy as np
 import glob
 import os
 
-def boxes_overlap(box_a, box_b):
+def nachodzenie_boxow(box_a, box_b):
 
     (ax1, ay1), (ax2, ay2) = box_a
     (bx1, by1), (bx2, by2) = box_b
@@ -16,7 +16,7 @@ def boxes_overlap(box_a, box_b):
 
     return True
 
-def get_box_orientation(box):
+def orientacja_boxa(box):
 
     (x1, y1), (x2, y2) = box
     width = x2 - x1
@@ -28,7 +28,7 @@ def get_box_orientation(box):
         return "vertical"
 
 
-def calculate_ratio(black_box, white_box):
+def oblicz_ratio(black_box, white_box):
 
     (bx1, by1), (bx2, by2) = black_box
     bw = bx2 - bx1
@@ -82,47 +82,10 @@ def czy_odleglosci_miedzy_srodkami_boxow_zachowane(black_box, white_box, black_b
                 return False
             else:
                 return True
-
     else:
         return False
 
-
-
-
-def get_longest_edge_midpoint(box):
-
-    (x1, y1), (x2, y2) = box
-    width = x2 - x1
-    height = y2 - y1
-
-    if width >= height:
-        # Longest edge is horizontal
-        x_mid = (x1 + x2) / 2
-        y_mid = y1  # top edge midpoint
-    else:
-        # Longest edge is vertical
-        x_mid = x1  # left edge midpoint
-        y_mid = (y1 + y2) / 2
-    return x_mid, y_mid
-
-
-def get_shortest_edge_midpoint(box):
-
-    (x1, y1), (x2, y2) = box
-    width = x2 - x1
-    height = y2 - y1
-
-    if width <= height:
-
-        x_mid = (x1 + x2) / 2
-        y_mid = y1
-    else:
-
-        x_mid = x1
-        y_mid = (y1 + y2) / 2
-    return x_mid, y_mid
-
-def find_overlapping_pairs(black_boxes, white_boxes, ratio1, ratio2):
+def znajdz_pary_box_czarny_bialy(black_boxes, white_boxes, ratio1, ratio2):
     overlaps = []
     ratio1_dol = ratio1 * 0.4
     ratio1_gora = ratio1 * 2
@@ -130,16 +93,14 @@ def find_overlapping_pairs(black_boxes, white_boxes, ratio1, ratio2):
     ratio2_gora = ratio2 * 2
     for i, black_box in enumerate(black_boxes):
         for j, white_box in enumerate(white_boxes):
-            if boxes_overlap(black_box, white_box):
-                black_orientation = get_box_orientation(black_box)
-                white_orientation = get_box_orientation(white_box)
+            if nachodzenie_boxow(black_box, white_box):
+                black_orientation = orientacja_boxa(black_box)
+                white_orientation = orientacja_boxa(white_box)
                 if black_orientation != white_orientation:
 
-                    blacklongest_whiteshortest, blackshortest_whitelongest = calculate_ratio(black_box, white_box)
+                    blacklongest_whiteshortest, blackshortest_whitelongest = oblicz_ratio(black_box, white_box)
 
                     if ratio1_dol <= blacklongest_whiteshortest <= ratio1_gora and ratio2_dol <= blackshortest_whitelongest <= ratio2_gora and czy_odleglosci_miedzy_srodkami_boxow_zachowane(black_box, white_box, black_orientation):
-
-                        print(f"Overlap found between black[{i}] and white[{j}], blacklongest_whiteshortest = {blacklongest_whiteshortest:.2f}, blackshortest_whitelongest = {blackshortest_whitelongest:.2f}")
                         overlaps.append((i, j))
     return overlaps
 
@@ -167,6 +128,7 @@ def main():
     grupy = {}
 
 #szukanie wartości średniej koloru na template
+# klasyfikacja podobnyvh pikseli do grup, pomoc chatem gpt
     for i in range(wys):
         for j in range(szer):
             if template_blurred[i, j, 3] < stala_odsiewu_pikseli_zbyt_przezroczystych:
@@ -197,7 +159,7 @@ def main():
             sum_color += template_blurred[i, j, :3]
         srednie_wartosci[group] = (sum_color // len(pixels)).astype(int)
 
-    # Ponowna klasyfikacja pikseli na podstawie wartości średnich
+    # Ponowna klasyfikacja pikseli na podstawie wartości średnich, pomoc chatem gpt
     grupy = {i: [] for i in range(len(warunki_grup))}
     for i in range(wys):
         for j in range(szer):
@@ -221,7 +183,7 @@ def main():
             template_grup[i, j, 1] = new_color[1]
             template_grup[i, j, 2] = new_color[2]
 
-    # Znajdowanie największej i drugiej największej grupy
+    # Znajdowanie największej i drugiej największej grupy, pomoc chatem gpt
     grupy_sorted = sorted(grupy.items(), key=lambda item: len(item[1]), reverse=True)
     largest_group = grupy_sorted[0][0]
     second_largest_group = grupy_sorted[1][0]
@@ -234,6 +196,7 @@ def main():
     numer = 1
     ratio1, ratio2 = 0,0
 
+#działanie na obrazach
     for obraz in jpg_obrazy:
 
         obraz_1 = cv2.imread(obraz, cv2.IMREAD_UNCHANGED)
@@ -247,7 +210,7 @@ def main():
 
         indeksy_pikseli_bialych = []
         indeksy_pikseli_czarnych = []
-
+        #znajdowanie obszarów mozliwych głów i swetrów
         for i in range(wys):
             for j in range(szer):
                 pixel = obraz_1_rozmyty[i, j, :3]
@@ -270,7 +233,6 @@ def main():
                     maska_1[i, j, 1] = 100
                     maska_1[i, j, 2] = 100
 
-
         mask_biala = np.zeros((wys, szer), dtype=np.uint8)
         mask_czarna = np.zeros((wys, szer), dtype=np.uint8)
 
@@ -280,13 +242,10 @@ def main():
         for (i, j) in indeksy_pikseli_czarnych:
             mask_czarna[i, j] = 255
 
-        # Znajdowanie konturów dla białych pikseli
+        # Znajdowanie konturów dla białych i czarnych pikseli, pomoc chata gpt
         contours_biala, _ = cv2.findContours(mask_biala, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-
-        # Znajdowanie konturów dla czarnych pikseli
         contours_czarna, _ = cv2.findContours(mask_czarna, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
-        # Rysowanie bounding boxów na obrazie
         output_image = obraz_1.copy()
 
         boxy_biale =[]
@@ -301,6 +260,8 @@ def main():
         for contour in contours_czarna:
             x, y, w, h = cv2.boundingRect(contour)
             boxy_czarne.append(((x, y), (x + w, y + h)))
+
+        # znalezienie stosunku krawędzi glowy i swetra oryginału Kevina dla rozmycia zastosowanego na obrazkach
         if numer == 1:
             template_rozmyty = cv2.GaussianBlur(template_blurred, (stala_rozmycia, stala_rozmycia), 0)
             maska_template = template_rozmyty.copy()
@@ -344,30 +305,27 @@ def main():
             for (i, j) in indeksy_pikseli_czarnych_template:
                 mask_czarna_template[i, j] = 255
 
-            # Znajdowanie konturów dla białych pikseli
+            #pomoc chata gpt
             contours_biala_template, _ = cv2.findContours(mask_biala_template, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-            # Znajdowanie konturów dla czarnych pikseli
             contours_czarna_template, _ = cv2.findContours(mask_czarna_template, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-
 
             bialy_box_kevin = ()
             czarny_box_kevin = ()
 
-            # Bounding boxy dla białych pikseli
             for contour in contours_biala_template:
                 x, y, w, h = cv2.boundingRect(contour)
                 bialy_box_kevin = ((x, y), (x + w, y + h))
-
-            # Bounding boxy dla czarnych pikseli
 
             for contour in contours_czarna_template:
                 x, y, w, h = cv2.boundingRect(contour)
                 czarny_box_kevin = ((x, y), (x + w, y + h))
 
-            ratio1, ratio2 = calculate_ratio(czarny_box_kevin, bialy_box_kevin)
+            ratio1, ratio2 = oblicz_ratio(czarny_box_kevin, bialy_box_kevin)
 
-        all_overlaps = find_overlapping_pairs(boxy_czarne, boxy_biale, ratio1, ratio2)
+        #znalezienie Kevinów
+        all_overlaps = znajdz_pary_box_czarny_bialy(boxy_czarne, boxy_biale, ratio1, ratio2)
 
+        #rysowanie obramowania dla każdego znalezionego Kevina
         for b, w in all_overlaps:
             b1, b2 = boxy_czarne[b]
             w1, w2 = boxy_biale[w]

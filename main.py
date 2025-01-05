@@ -19,7 +19,7 @@ def boxes_overlap(boxA, boxB):
 
     return True
 
-def get_longest_edge_orientation(box):
+def get_box_orientation(box):
     """
     Returns 'horizontal' if the longest edge of the box is its width,
     otherwise 'vertical'.
@@ -31,22 +31,6 @@ def get_longest_edge_orientation(box):
 
     # If width is >= height, the box's longest edge is horizontal.
     if width >= height:
-        return "horizontal"
-    else:
-        return "vertical"
-
-def get_shortest_edge_orientation(box):
-    """
-    Returns 'horizontal' if the shortest edge of the box is its width,
-    otherwise 'vertical'.
-    box: ((x1, y1), (x2, y2))
-    """
-    (x1, y1), (x2, y2) = box
-    width = x2 - x1
-    height = y2 - y1
-
-    # If width is <= height, the shortest edge is horizontal.
-    if width <= height:
         return "horizontal"
     else:
         return "vertical"
@@ -70,6 +54,25 @@ def calculate_ratio(black_box, white_box):
     white_longest_edge = max(ww, wh)
 
     return black_longest_edge / white_shortest_edge, black_shortest_edge / white_longest_edge
+
+def czy_odleglosci_miedzy_srodkami_boxow_zachowane(black_box, white_box, black_box_orientation):
+
+    (bx1, by1), (bx2, by2) = black_box
+    bw = bx2 - bx1
+    bh = by2 - by1
+    b_srodek_w = bx1 + bw/2
+    b_srodek_h = by1 + bh/2
+
+    (wx1, wy1), (wx2, wy2) = white_box
+    ww = wx2 - wx1
+    wh = wy2 - wy1
+
+    if (black_box_orientation == "horizontal" and wx1 < b_srodek_w < wx2) or (black_box_orientation == "vertical" and  wy1 < b_srodek_h < wy2):
+        return True
+    else:
+        return False
+
+
 
 
 def get_longest_edge_midpoint(box):
@@ -128,20 +131,22 @@ def midpoints_on_same_axis(
         # Check if their x-coordinates are close
         return abs(black_mid[0] - white_mid[0]) <= tolerance
 
-def find_overlapping_pairs(black_boxes, white_boxes, ratio_dol, ratio_gora):
+def find_overlapping_pairs(black_boxes, white_boxes, ratio1, ratio2):
     overlaps = []
+    ratio1_dol = ratio1 * 0.6
+    ratio1_gora = ratio1 * 1.6
+    ratio2_dol = ratio2 * 0.6
+    ratio2_gora = ratio2 * 1.6
     for i, black_box in enumerate(black_boxes):
         for j, white_box in enumerate(white_boxes):
             if boxes_overlap(black_box, white_box):
-                black_orientation = get_longest_edge_orientation(black_box)
-                white_orientation = get_shortest_edge_orientation(white_box)
-                if black_orientation == white_orientation:
+                black_orientation = get_box_orientation(black_box)
+                white_orientation = get_box_orientation(white_box)
+                if black_orientation != white_orientation:
+
                     blacklongest_whiteshortest, blackshortest_whitelongest = calculate_ratio(black_box, white_box)
 
-                    if ratio_dol <= blacklongest_whiteshortest <= ratio_gora:
-
-                        black_mid = get_longest_edge_midpoint(black_box)
-                        white_mid = get_shortest_edge_midpoint(white_box)
+                    if ratio1_dol <= blacklongest_whiteshortest <= ratio1_gora and ratio2_dol <= blackshortest_whitelongest <= ratio2_gora and czy_odleglosci_miedzy_srodkami_boxow_zachowane(black_box, white_box, black_orientation):
 
                         #if midpoints_on_same_axis(black_mid, white_mid, black_orientation, tolerance=5):
                         print(f"Overlap found between black[{i}] and white[{j}], blacklongest_whiteshortest = {blacklongest_whiteshortest:.2f}, blackshortest_whitelongest = {blackshortest_whitelongest:.2f}")
@@ -165,44 +170,38 @@ def main():
 
     wys, szer = template.shape[:2]
 
-    # Rozmyj szablon
     stala_rozmycia = 41
     template_blurred = cv2.GaussianBlur(template, (stala_rozmycia, stala_rozmycia), 0)
 
-    # Zliczanie pikseli nieprzezroczystych
     stala_odsiewu_pikseli_zbyt_przezroczystych = 150
 
-    # Inicjalizacja
     warunki_grup = []
     grupy = {}
 
-    # Zakładam, że template_blurred jest wczytanym obrazem z kanałem alfa
+#szukanie wartości średniej koloru na template
     for i in range(wys):
         for j in range(szer):
             if template_blurred[i, j, 3] < stala_odsiewu_pikseli_zbyt_przezroczystych:
                 template_blurred[i, j, 3] = 0
             else:
-                if not warunki_grup:  # Jeśli warunki_grup jest puste
+                if not warunki_grup:
                     warunki_grup.append([int(template_blurred[i, j, 0]), int(template_blurred[i, j, 1]), int(template_blurred[i, j, 2])])
                     grupy[0] = [(i, j)]
                 else:
-                    # Dodawanie nowej wartości do istniejącej grupy
                     matching_group = None
                     tolerance = 25
                     for idx, warunek in enumerate(warunki_grup):
                         if all(abs(int(template_blurred[i, j, k]) - warunek[k]) <= tolerance for k in range(3)):
                             matching_group = idx
                             break
-
                     if matching_group is not None:
                         grupy[matching_group].append((i, j))
                     else:
-                        # Tworzenie nowej grupy, jeśli nie znaleziono pasującej
                         new_index = len(warunki_grup)
                         warunki_grup.append([int(template_blurred[i, j, 0]), int(template_blurred[i, j, 1]), int(template_blurred[i, j, 2])])
                         grupy[new_index] = [(i, j)]
 
-    # Obliczanie średnich wartości dla każdej grupy
+    # Obliczanie średnich wartości kolorów dla każdej grupy
     srednie_wartosci = {}
     for group, pixels in grupy.items():
         sum_color = np.array([0, 0, 0])
@@ -224,7 +223,6 @@ def main():
                         closest_group = group
                 grupy[closest_group].append((i, j))
 
-    # Skopiowanie rozmytego obrazu do template_grup
     template_grup = template_blurred.copy()
 
     # Przypisywanie koloru do pikseli w każdej grupie
@@ -243,28 +241,7 @@ def main():
     wartosc_srednia_largest_group = srednie_wartosci[largest_group]
     wartosc_srednia_second_largest_group = srednie_wartosci[second_largest_group]
 
-    print(wartosc_srednia_largest_group)
-    print(wartosc_srednia_second_largest_group)
-
-    # Przypisywanie koloru do pikseli w największej grupie na zielono (0, 255, 0)
-    green_color = (0, 255, 0)
-    for (i, j) in grupy[largest_group]:
-        template_grup[i, j, 0] = green_color[0]
-        template_grup[i, j, 1] = green_color[1]
-        template_grup[i, j, 2] = green_color[2]
-
-    # Przypisywanie koloru do pikseli w drugiej największej grupie na czerwono (0, 0, 255)
-    red_color = (0, 0, 255)
-    for (i, j) in grupy[second_largest_group]:
-        template_grup[i, j, 0] = red_color[0]
-        template_grup[i, j, 1] = red_color[1]
-        template_grup[i, j, 2] = red_color[2]
-
-    # Zapisanie wynikowego szablonu
-    cv2.imwrite('a.png', template_grup)
-    cv2.imwrite('b.png', template_blurred)
-
-    obraz_1 = cv2.imread('ushuaia_g13.jpg', cv2.IMREAD_UNCHANGED)
+    obraz_1 = cv2.imread('budapest_2_g13.jpg', cv2.IMREAD_UNCHANGED)
     wys, szer = obraz_1.shape[:2]
 
     stala_rozmycia = 11
@@ -298,7 +275,7 @@ def main():
                 maska_1[i, j, 1] = 100
                 maska_1[i, j, 2] = 100
 
-    # Tworzenie maski dla białych i czarnych pikseli
+
     mask_biala = np.zeros((wys, szer), dtype=np.uint8)
     mask_czarna = np.zeros((wys, szer), dtype=np.uint8)
 
@@ -310,6 +287,7 @@ def main():
 
     # Znajdowanie konturów dla białych pikseli
     contours_biala, _ = cv2.findContours(mask_biala, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
     # Znajdowanie konturów dla czarnych pikseli
     contours_czarna, _ = cv2.findContours(mask_czarna, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
@@ -329,7 +307,6 @@ def main():
         x, y, w, h = cv2.boundingRect(contour)
         boxy_czarne.append(((x, y), (x + w, y + h)))
 
-    # odsiew nierozmiarowych boxów
     template_rozmyty = cv2.GaussianBlur(template_blurred, (stala_rozmycia, stala_rozmycia), 0)
     maska_template = template_rozmyty.copy()
     wys, szer = template.shape[:2]
@@ -392,22 +369,40 @@ def main():
         x, y, w, h = cv2.boundingRect(contour)
         czarny_box_kevin = ((x, y), (x + w, y + h))
 
-    ratio1, ratio2 = calculate_ratio(czarny_box_kevin, bialy_box_kevin) # ratio 2 nie działa jeszcze
+    ratio1, ratio2 = calculate_ratio(czarny_box_kevin, bialy_box_kevin)
     print(ratio1, ratio2)
 
-    all_overlaps = find_overlapping_pairs(boxy_czarne, boxy_biale, ratio1 * 0.6, ratio1 * 1.3)
+    all_overlaps = find_overlapping_pairs(boxy_czarne, boxy_biale, ratio1, ratio2)
 
-    obraz_z_odsiewem_boxow = obraz_1.copy()
     for b, w in all_overlaps:
         b1, b2 = boxy_czarne[b]
         w1, w2 = boxy_biale[w]
-        cv2.rectangle(output_image, b1, b2, (0, 255, 0), 3)  # Bounding box w kolorze zielonym (B, G, R)
-        cv2.rectangle(output_image, w1, w2, (255, 0, 0), 3)  # Bounding box w kolorze niebieskim (B, G, R)
+        rog_obramowania_1_x, rog_obramowania_1_y, rog_obramowania_2_x, rog_obramowania_2_y, stala_obwodu = 0,0,0,0,5
+        if b1[0] < w1[0]:
+            rog_obramowania_1_x = b1[0] - stala_obwodu
+        else:
+            rog_obramowania_1_x = w1[0] - stala_obwodu
+        if b1[1] < w1[1]:
+            rog_obramowania_1_y = b1[1] - stala_obwodu
+        else:
+            rog_obramowania_1_y = w1[1] - stala_obwodu
+        if b2[0] < w2[0]:
+            rog_obramowania_2_x = w2[0] + stala_obwodu
+        else:
+            rog_obramowania_2_x = b2[0] + stala_obwodu
+        if b2[1] < w2[1]:
+            rog_obramowania_2_y = w2[1] + stala_obwodu
+        else:
+            rog_obramowania_2_y = b2[1] + stala_obwodu
+
+        cv2.rectangle(output_image, b1, b2, (0, 255, 0), 1)  # Bounding box w kolorze zielonym (B, G, R)
+        cv2.rectangle(output_image, w1, w2, (255, 0, 0), 1)  # Bounding box w kolorze niebieskim (B, G, R)
+        cv2.rectangle(output_image, (rog_obramowania_1_x, rog_obramowania_1_y),(rog_obramowania_2_x, rog_obramowania_2_y), (0, 0, 255), 3)
 
 
     # Zapisanie obrazu z bounding boxami
-    cv2.imwrite('obraz_z_bounding_boxami_po_odsiewie_2.png', output_image)
-    cv2.imwrite('maska_bodo.png', maska_1)
+    cv2.imwrite('obraz_z_bounding_boxami_po_odsiewie.png', output_image)
+    cv2.imwrite('maska.png', maska_1)
 
 if __name__ == "__main__":
     main()

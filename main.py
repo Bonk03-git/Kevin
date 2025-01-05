@@ -126,19 +126,18 @@ def midpoints_on_same_axis(
     along the relevant axis (y for horizontal, x for vertical).
     """
     if orientation == "horizontal":
-        # Check if their y-coordinates are close
+
         return abs(black_mid[1] - white_mid[1]) <= tolerance
     else:
         # orientation == "vertical"
-        # Check if their x-coordinates are close
         return abs(black_mid[0] - white_mid[0]) <= tolerance
 
 def find_overlapping_pairs(black_boxes, white_boxes, ratio1, ratio2):
     overlaps = []
-    ratio1_dol = ratio1 * 0.6
-    ratio1_gora = ratio1 * 1.6
-    ratio2_dol = ratio2 * 0.6
-    ratio2_gora = ratio2 * 1.6
+    ratio1_dol = ratio1 * 0.4
+    ratio1_gora = ratio1 * 2
+    ratio2_dol = ratio2 * 0.4
+    ratio2_gora = ratio2 * 2
     for i, black_box in enumerate(black_boxes):
         for j, white_box in enumerate(white_boxes):
             if boxes_overlap(black_box, white_box):

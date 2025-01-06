@@ -23,9 +23,9 @@ def orientacja_boxa(box):
     height = y2 - y1
 
     if width >= height:
-        return "horizontal"
+        return "poziom"
     else:
-        return "vertical"
+        return "pion"
 
 
 def oblicz_ratio(black_box, white_box):
@@ -59,7 +59,7 @@ def czy_odleglosci_miedzy_srodkami_boxow_zachowane(black_box, white_box, black_b
     odl_srodka_black_do_prawa_white = abs(wx2 - (bx1 + bw/2))
     odl_srodka_black_do_lewa_white = abs(wx1 - (bx1 + bw/2))
 
-    if black_box_orientation == "horizontal" and wx1 < b_srodek_w < wx2:
+    if black_box_orientation == "poziom" and wx1 < b_srodek_w < wx2:
         if odl_srodka_black_do_gory_white > odl_srodka_black_do_dolu_white:
             if odl_srodka_black_do_dolu_white < bh / 4:
                 return False
@@ -71,7 +71,7 @@ def czy_odleglosci_miedzy_srodkami_boxow_zachowane(black_box, white_box, black_b
             else:
                 return True
 
-    if black_box_orientation == "vertical" and wy1 < b_srodek_h < wy2:
+    if black_box_orientation == "pion" and wy1 < b_srodek_h < wy2:
         if odl_srodka_black_do_lewa_white > odl_srodka_black_do_prawa_white:
             if odl_srodka_black_do_prawa_white < bw / 4:
                 return False
@@ -109,13 +109,6 @@ def main():
     template_path = 'sam_kevin.png'
 
     template = cv2.imread(template_path, cv2.IMREAD_UNCHANGED)
-    if template is None:
-        print("Błąd: Nie udało się wczytać szablonu.")
-        exit()
-
-    if template.shape[2] != 4:
-        print("Szablon nie posiada kanału alfa.")
-        return -1
 
     wys, szer = template.shape[:2]
 
@@ -173,16 +166,6 @@ def main():
                         closest_group = group
                 grupy[closest_group].append((i, j))
 
-    template_grup = template_blurred.copy()
-
-    # Przypisywanie koloru do pikseli w każdej grupie
-    for group, pixels in grupy.items():
-        new_color = (group, group, group)
-        for (i, j) in pixels:
-            template_grup[i, j, 0] = new_color[0]
-            template_grup[i, j, 1] = new_color[1]
-            template_grup[i, j, 2] = new_color[2]
-
     # Znajdowanie największej i drugiej największej grupy, pomoc chatem gpt
     grupy_sorted = sorted(grupy.items(), key=lambda item: len(item[1]), reverse=True)
     largest_group = grupy_sorted[0][0]
@@ -210,6 +193,7 @@ def main():
 
         indeksy_pikseli_bialych = []
         indeksy_pikseli_czarnych = []
+
         #znajdowanie obszarów mozliwych głów i swetrów
         for i in range(wys):
             for j in range(szer):
@@ -241,6 +225,7 @@ def main():
 
         for (i, j) in indeksy_pikseli_czarnych:
             mask_czarna[i, j] = 255
+
 
         # Znajdowanie konturów dla białych i czarnych pikseli, pomoc chata gpt
         contours_biala, _ = cv2.findContours(mask_biala, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -347,11 +332,11 @@ def main():
             else:
                 rog_obramowania_2_y = b2[1] + stala_obwodu
 
-            cv2.rectangle(output_image, b1, b2, (0, 255, 0), 1)  # Bounding box w kolorze zielonym (B, G, R)
-            cv2.rectangle(output_image, w1, w2, (255, 0, 0), 1)  # Bounding box w kolorze niebieskim (B, G, R)
+            cv2.rectangle(output_image, b1, b2, (0, 255, 0), 1)
+            cv2.rectangle(output_image, w1, w2, (255, 0, 0), 1)
             cv2.rectangle(output_image, (rog_obramowania_1_x, rog_obramowania_1_y),(rog_obramowania_2_x, rog_obramowania_2_y), (0, 0, 255), 5)
 
-        # Zapisanie obrazu z bounding boxami
+
         cv2.imwrite('obraz_' + str(numer) + '.png', output_image)
         numer += 1
 
